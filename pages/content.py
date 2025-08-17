@@ -1,37 +1,18 @@
-import os
-import requests  # <-- THIS LINE IS THE FIX
+# pages/content.py
+
+import streamlit as st
+import requests # Keep for dashboard fetching exception
 import io
 import zipfile
-import streamlit as st
-from core.auth import login_and_get_session_token
 from core.dashboard import parse_semesters_and_subjects
 from core.classes import get_class_documents
 from core.doc import get_document_resource
 from core.downloader import download_file_as_bytes, get_filename_from_url
+from core.session import load_token, render_login_form, render_logout_button # IMPORT our new functions
 
-DATA_DIR = "data"
-SESSION_ENV = os.path.join(DATA_DIR, ".env")
 DASHBOARD_URL = "https://mydy.dypatil.edu/rait/my"
-LOGIN_URL = "https://mydy.dypatil.edu/rait/login/index.php"
-
-def save_token(token):
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(SESSION_ENV, "w") as f:
-        f.write(token)
-
-def load_token():
-    if os.path.exists(SESSION_ENV):
-        with open(SESSION_ENV, "r") as f:
-            return f.read().strip()
-    return ""
-
-def remove_token():
-    if os.path.exists(SESSION_ENV):
-        os.remove(SESSION_ENV)
 
 def fetch_dashboard_html(session_token):
-    # This function already had 'import requests', but it's better practice
-    # to have all imports at the top of the file.
     session = requests.Session()
     session.cookies.set("MoodleSession", session_token)
     resp = session.get(DASHBOARD_URL, timeout=10)
@@ -47,43 +28,24 @@ def content():
 
     # LOGIN PAGE
     if not st.session_state.logged_in:
-        st.subheader("Login")
-        email = st.text_input("ID / Email")
-        password = st.text_input("Password", type="password")
-        login = st.button("Login")
-        if login:
-            try:
-                token = login_and_get_session_token(email, password, LOGIN_URL)
-                save_token(token)
-                st.session_state.logged_in = True
-                st.success("Login successful.")
-                st.rerun()
-            except requests.exceptions.RequestException:
-                st.error("Network error: Could not connect. Please check your internet connection.")
-            except ValueError as e:
-                st.error(f"Login failed: {e}")
-            except Exception as e:
-                st.error(f"An unexpected error occurred: {e}")
-        return # Important: stop the rest of the script from running if not logged in
+        render_login_form() # CALL the login form function
+        return
 
     # LOGOUT
-    if st.button("Logout"):
-        remove_token()
-        st.session_state.logged_in = False
-        st.rerun()
-        return
+    render_logout_button() # CALL the logout button function
 
     # DASHBOARD FETCH
-    # (The rest of your code from here on was correct)
     try:
         dashboard_html = fetch_dashboard_html(session_token)
-    except requests.exceptions.RequestException:
+    except requests.exceptions.RequestException as e:
         st.error("Session expired or network error. Please login again.")
+        from core.session import remove_token
         remove_token()
         st.session_state.logged_in = False
         st.rerun()
         return
 
+    # --- The rest of the file remains the same from this point on ---
     semesters = parse_semesters_and_subjects(dashboard_html)
     if not semesters:
         st.error("No semesters found. Try refreshing or re-logging in.")
