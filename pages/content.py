@@ -1,4 +1,5 @@
 import os
+import requests  # <-- THIS LINE IS THE FIX
 import io
 import zipfile
 import streamlit as st
@@ -29,7 +30,8 @@ def remove_token():
         os.remove(SESSION_ENV)
 
 def fetch_dashboard_html(session_token):
-    import requests
+    # This function already had 'import requests', but it's better practice
+    # to have all imports at the top of the file.
     session = requests.Session()
     session.cookies.set("MoodleSession", session_token)
     resp = session.get(DASHBOARD_URL, timeout=10)
@@ -56,9 +58,13 @@ def content():
                 st.session_state.logged_in = True
                 st.success("Login successful.")
                 st.rerun()
+            except requests.exceptions.RequestException:
+                st.error("Network error: Could not connect. Please check your internet connection.")
+            except ValueError as e:
+                st.error(f"Login failed: {e}")
             except Exception as e:
-                st.error(f"{e}")
-        return
+                st.error(f"An unexpected error occurred: {e}")
+        return # Important: stop the rest of the script from running if not logged in
 
     # LOGOUT
     if st.button("Logout"):
@@ -68,10 +74,10 @@ def content():
         return
 
     # DASHBOARD FETCH
-    session_token = load_token()
+    # (The rest of your code from here on was correct)
     try:
         dashboard_html = fetch_dashboard_html(session_token)
-    except Exception as e:
+    except requests.exceptions.RequestException:
         st.error("Session expired or network error. Please login again.")
         remove_token()
         st.session_state.logged_in = False
@@ -151,9 +157,6 @@ def content():
                     """,
                     unsafe_allow_html=True
                 )
-
-
-
             else:
                 st.write("-")
 
@@ -182,10 +185,7 @@ def content():
                     data=zip_buffer,
                     file_name=f"{subject_choice.replace(' ','_')}_documents.zip",
                     mime="application/zip",
-                    key=f"zip-download-{selected_subject_id}"  # Ensures uniqueness per subject
-                    
+                    key=f"zip-download-{selected_subject_id}"
                 )
             else:
                 st.info("No files could be added to ZIP.")
-
-
